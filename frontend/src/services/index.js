@@ -1,6 +1,17 @@
 import api from './api';
 
-const data = (p) => p.then((r) => r.data.data);
+const data = (p) => p.then((r) => {
+  const response = r.data;
+  const payload = response && typeof response === 'object' && Object.prototype.hasOwnProperty.call(response, 'data')
+    ? response.data
+    : response;
+
+  if (payload === undefined || payload === null) {
+    throw new Error('The server returned an empty response. Please try again.');
+  }
+
+  return payload;
+});
 
 export const authApi = {
   me: () => data(api.get('/auth/me')),
