@@ -8,7 +8,7 @@ const findById = async (id, db = pool) =>
 const findAuthByEmail = async (email, db = pool) =>
   (await db.query('SELECT id, full_name, email, student_id, role, password_hash, created_at FROM users WHERE lower(email) = lower($1)', [email])).rows[0] || null;
 
-/** Find a STUDENT by email or student ID (used for invitations). */
+/** Find a STUDENT by email or student ID (invitations, enrolment). */
 const findStudentByIdentifier = async (identifier, db = pool) =>
   (await db.query(
     `SELECT ${PUBLIC} FROM users
@@ -23,7 +23,8 @@ const createStudent = async ({ full_name, email, student_id, password_hash }, db
     [full_name, email, student_id, password_hash]
   )).rows[0];
 
-const createAdmin = async ({ full_name, email, password_hash }, db = pool) =>
+/** "ADMIN" is the professor role in the database. */
+const createProfessor = async ({ full_name, email, password_hash }, db = pool) =>
   (await db.query(
     `INSERT INTO users (full_name, email, password_hash, role) VALUES ($1, lower($2), $3, 'ADMIN') RETURNING ${PUBLIC}`,
     [full_name, email, password_hash]
@@ -44,4 +45,4 @@ const getPasswordHash = async (id, db = pool) =>
 const updatePassword = async (id, hash, db = pool) =>
   db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, hash]);
 
-module.exports = { findById, findAuthByEmail, findStudentByIdentifier, createStudent, createAdmin, emailOrStudentIdTaken, updateName, getPasswordHash, updatePassword };
+module.exports = { findById, findAuthByEmail, findStudentByIdentifier, createStudent, createProfessor, createAdmin: createProfessor, emailOrStudentIdTaken, updateName, getPasswordHash, updatePassword };

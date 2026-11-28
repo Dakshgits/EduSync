@@ -1,21 +1,21 @@
 import { Eye } from 'lucide-react';
 import DataTable from '../common/DataTable';
-import { Badge, StatusBadge } from '../common/Badges';
-import ProgressBar from '../common/ProgressBar';
-import { fmtDate, fmtDateTime } from '../../utils/format';
+import { StudentStateBadge, TypeBadge } from '../common/Badges';
+import { fmtDate, fmtDateTime, recordState } from '../../utils/format';
 
-/** Group x assignment submission rows for professors. Inspect opens the member-level records. */
+/** Submission records for professors: one row per student (INDIVIDUAL) or per group (GROUP). */
 export default function SubmissionsTable({ rows, showAssignment = true, onInspect, empty }) {
   const columns = [
-    ...(showAssignment ? [{ key: 'assignment', header: 'Assignment', render: (r) => <div className="min-w-[150px]"><p className="font-medium text-ink">{r.assignment_title}</p><p className="text-xs text-slate-500">Due {fmtDate(r.due_date)}</p></div> }] : []),
-    { key: 'group', header: 'Group', render: (r) => <span className="whitespace-nowrap font-medium">{r.group_name}</span> },
-    { key: 'members', header: 'Members', render: (r) => r.total_members },
-    { key: 'confirmed', header: 'Confirmed', render: (r) => r.confirmed_members },
-    { key: 'pendingM', header: 'Pending', render: (r) => r.total_members - r.confirmed_members },
-    { key: 'progress', header: 'Progress', render: (r) => <div className="flex min-w-[130px] items-center gap-2"><ProgressBar className="flex-1" value={r.percent} segments={r.total_members <= 8 ? Array.from({ length: r.total_members }, (_, i) => i < r.confirmed_members) : undefined} /><span className="w-9 text-right text-xs text-slate-600">{r.percent}%</span></div> },
-    { key: 'status', header: 'Status', render: (r) => <div className="flex flex-wrap gap-1"><StatusBadge status={r.status} />{r.is_overdue && <Badge tone="rose">Overdue</Badge>}</div> },
-    { key: 'last', header: 'Last confirmed', render: (r) => <span className="whitespace-nowrap text-xs text-slate-500">{fmtDateTime(r.last_confirmed_at)}</span> },
-    { key: 'act', header: <span className="sr-only">Inspect</span>, render: (r) => <button className="btn btn-secondary btn-sm" onClick={() => onInspect(r.id)} aria-label={`Inspect ${r.group_name} for ${r.assignment_title}`}><Eye className="h-3.5 w-3.5" />Inspect</button> },
+    ...(showAssignment ? [{ key: 'assignment', header: 'Assignment', render: (r) => <div className="min-w-[160px]"><p className="font-medium text-ink">{r.assignment_title}</p><p className="text-xs text-slate-500">{r.course_code} · due {fmtDate(r.due_date)}</p></div> }] : []),
+    { key: 'type', header: 'Type', render: (r) => <TypeBadge type={r.submission_type} /> },
+    { key: 'who', header: 'Student / group', render: (r) => (r.group_id
+      ? <div className="min-w-[140px]"><p className="font-medium">{r.group_name}</p><p className="text-xs text-slate-500">{r.total_members} members · leader {r.leader_name || '—'}</p></div>
+      : <div className="min-w-[140px]"><p className="font-medium">{r.student_name}</p><p className="text-xs text-slate-500">{r.student_number}</p></div>) },
+    { key: 'status', header: 'Status', render: (r) => <StudentStateBadge state={recordState(r)} /> },
+    { key: 'ack', header: 'Acknowledged', render: (r) => (r.acknowledged_at
+      ? <div className="whitespace-nowrap"><p className="text-xs text-slate-700">{fmtDateTime(r.acknowledged_at)}</p><p className="text-xs text-slate-500">by {r.acknowledged_by_name}{r.group_id ? ` for ${r.total_members} members` : ''}</p></div>
+      : <span className="text-xs text-slate-400">Not yet</span>) },
+    { key: 'act', header: <span className="sr-only">Inspect</span>, render: (r) => <button className="btn btn-secondary btn-sm" onClick={() => onInspect(r.id)} aria-label={`Inspect ${r.group_name || r.student_name} for ${r.assignment_title}`}><Eye className="h-3.5 w-3.5" />Inspect</button> },
   ];
   return <DataTable columns={columns} rows={rows} empty={empty} />;
 }

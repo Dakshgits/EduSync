@@ -7,6 +7,8 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import { NotFound, Unauthorized } from './pages/auth/NotFound';
 import StudentDashboard from './pages/student/Dashboard';
+import StudentCourses from './pages/student/Courses';
+import StudentCourseDetail from './pages/student/CourseDetail';
 import MyGroup from './pages/student/MyGroup';
 import CreateGroup from './pages/student/CreateGroup';
 import Invitations from './pages/student/Invitations';
@@ -14,6 +16,8 @@ import Assignments from './pages/student/Assignments';
 import AssignmentDetails from './pages/student/AssignmentDetails';
 import Profile from './pages/shared/Profile';
 import AdminDashboard from './pages/admin/Dashboard';
+import ProfessorCourses from './pages/admin/Courses';
+import ProfessorCourseDetail from './pages/admin/CourseDetail';
 import ManageAssignments from './pages/admin/ManageAssignments';
 import AssignmentForm from './pages/admin/AssignmentForm';
 import AssignmentMonitor from './pages/admin/AssignmentMonitor';
@@ -39,8 +43,10 @@ export default function App() {
 
       <Route element={<ProtectedRoute role="STUDENT"><StudentLayout /></ProtectedRoute>}>
         <Route path="/dashboard" element={<StudentDashboard />} />
-        <Route path="/group" element={<MyGroup />} />
-        <Route path="/group/create" element={<CreateGroup />} />
+        <Route path="/courses" element={<StudentCourses />} />
+        <Route path="/courses/:courseId" element={<StudentCourseDetail />} />
+        <Route path="/courses/:courseId/group" element={<MyGroup />} />
+        <Route path="/courses/:courseId/group/create" element={<CreateGroup />} />
         <Route path="/invitations" element={<Invitations />} />
         <Route path="/assignments" element={<Assignments />} />
         <Route path="/assignments/:id" element={<AssignmentDetails />} />
@@ -49,6 +55,8 @@ export default function App() {
 
       <Route element={<ProtectedRoute role="ADMIN"><AdminLayout /></ProtectedRoute>}>
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/courses" element={<ProfessorCourses />} />
+        <Route path="/admin/courses/:id" element={<ProfessorCourseDetail />} />
         <Route path="/admin/assignments" element={<ManageAssignments />} />
         <Route path="/admin/assignments/new" element={<AssignmentForm />} />
         <Route path="/admin/assignments/:id" element={<AssignmentMonitor />} />

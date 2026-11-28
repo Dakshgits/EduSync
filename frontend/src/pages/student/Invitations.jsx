@@ -27,16 +27,16 @@ export default function Invitations() {
 
   return (
     <>
-      <PageHeader title="Invitations" subtitle="Group invitations you’ve received. You can be in one group at a time." />
+      <PageHeader title="Invitations" subtitle="Group invitations you’ve received. You can be in one group per course." />
       <AsyncBoundary state={state}>
         {(list) => list.length === 0 ? (
-          <EmptyState icon={MailOpen} title="No invitations" message="When a group leader invites you, it will show up here." action={<Link to="/group/create" className="btn btn-secondary btn-sm">Start your own group</Link>} />
+          <EmptyState icon={MailOpen} title="No invitations" message="When a group leader invites you, it will show up here." action={<Link to="/courses" className="btn btn-secondary btn-sm">Go to my courses</Link>} />
         ) : (
           <ul className="space-y-3">
             {list.map((i) => (
               <li key={i.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold">{i.group_name}</p>
+                  <p className="text-sm font-semibold">{i.group_name} <span className="font-normal text-slate-500">· {i.course_code} {i.course_title}</span></p>
                   <p className="text-xs text-slate-500">Invited by {i.invited_by_name} · {i.member_count} member{i.member_count === 1 ? '' : 's'} · {fmtDateTime(i.created_at)}</p>
                 </div>
                 {i.status === 'PENDING' ? (

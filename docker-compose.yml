@@ -39,6 +39,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       GROUP_MAX_SIZE: ${GROUP_MAX_SIZE:-5}
+      ONEDRIVE_ALLOWED_HOSTS: ${ONEDRIVE_ALLOWED_HOSTS:-}   # empty = built-in OneDrive/SharePoint list
+      DB_SSL: ${DB_SSL:-false}
       ADMIN_NAME: ${ADMIN_NAME:-Prof. Admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@edusync.demo}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}

@@ -2,37 +2,67 @@ const { withTransaction } = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const groupModel = require('../models/groupModel');
 const submissionModel = require('../models/submissionModel');
+const courseModel = require('../models/courseModel');
+const { ownedCourse } = require('./access');
+
+/** May this user see this submission record? */
+async function assertCanSee(user, s, db) {
+  if (user.role === 'ADMIN') {
+    if (s.professor_id !== user.id) throw ApiError.forbidden('This submission belongs to another professor’s course');
+    return;
+  }
+  if (s.student_id) { if (s.student_id !== user.id) throw ApiError.forbidden('This submission belongs to another student'); return; }
+  if (!(await groupModel.getMembershipInGroup(user.id, s.group_id, db))) throw ApiError.forbidden('This submission belongs to another group');
+}
 
 async function detail(user, id, db) {
   const s = await submissionModel.getById(id, db);
   if (!s) throw ApiError.notFound('Submission not found');
-  if (user.role !== 'ADMIN') {
-    const m = await groupModel.getMembership(user.id, db);
-    if (!m || m.group_id !== s.group_id) throw ApiError.forbidden('This submission belongs to another group');
+  await assertCanSee(user, s, db);
+  const members = s.group_id ? await submissionModel.groupMembers(s.group_id, s.acknowledged_by, db) : [];
+  const me = members.find((m) => m.id === user.id);
+  const mine = s.student_id === user.id;
+  return {
+    ...s, members,
+    group_role: me ? me.member_role : null,
+    can_acknowledge: user.role === 'STUDENT' && !s.acknowledged_at && (mine || (me && me.member_role === 'LEADER')),
+  };
+}
+
+async function list(user, f) {
+  if (user.role === 'ADMIN') {
+    if (f.courseId) await ownedCourse(user, f.courseId);
+    return submissionModel.listForProfessor(user.id, f);
   }
-  const members = await submissionModel.memberConfirmations(id, s.group_id, db);
-  return { ...s, members, my_confirmed: members.some((m) => m.id === user.id && m.confirmed) };
+  return submissionModel.listForStudent(user.id);
 }
 
-async function list(user, filters) {
-  if (user.role === 'ADMIN') return submissionModel.listAdmin(filters);
-  const m = await groupModel.getMembership(user.id);
-  return m ? submissionModel.listForGroup(m.group_id) : [];
-}
-
-/** Second step of the two-step flow. The student is always the authenticated user. */
-async function confirm(user, id) {
-  if (user.role !== 'STUDENT') throw ApiError.forbidden('Only students can confirm a submission');
+/**
+ * Acknowledge a submission.
+ *  - INDIVIDUAL: only the owning student.
+ *  - GROUP: only the group LEADER (checked here, in the database transaction, not in the UI). The single group-level
+ *    record is then visible as acknowledged to every member.
+ */
+async function acknowledge(user, id) {
+  if (user.role !== 'STUDENT') throw ApiError.forbidden('Only students can acknowledge a submission');
   return withTransaction(async (c) => {
-    const sub = await submissionModel.lockById(id, c); // serialises concurrent confirmations on this submission
+    const sub = await submissionModel.lockById(id, c); // serialises concurrent attempts on this record
     if (!sub) throw ApiError.notFound('Submission not found');
-    const m = await groupModel.getMembership(user.id, c);
-    if (!m || m.group_id !== sub.group_id) throw ApiError.forbidden('You can only confirm submissions for your own group');
-    const row = await submissionModel.insertConfirmation(id, user.id, c);
-    if (!row) throw ApiError.conflict('You have already confirmed this submission');
-    await submissionModel.refreshStatus({ submissionId: id }, c);
+    if (sub.student_id) {
+      if (sub.student_id !== user.id) throw ApiError.forbidden('You can only acknowledge your own submission');
+    } else {
+      const m = await groupModel.getMembershipInGroup(user.id, sub.group_id, c);
+      if (!m) throw ApiError.forbidden('You can only acknowledge submissions for your own group');
+      if (m.member_role !== 'LEADER') throw ApiError.forbidden('Only the group leader can acknowledge a group submission');
+    }
+    // the student must still be enrolled in the assignment's course
+    const [{ course_id }] = (await c.query('SELECT course_id FROM assignments WHERE id = $1', [sub.assignment_id])).rows.map((r) => r);
+    if (!(await courseModel.isEnrolled(course_id, user.id, c))) throw ApiError.forbidden('You are not enrolled in this course');
+    if (sub.acknowledged_at) throw ApiError.conflict('This submission has already been acknowledged');
+    const done = await submissionModel.acknowledge(id, user.id, c);
+    if (!done) throw ApiError.conflict('This submission has already been acknowledged');
     return detail(user, id, c);
   });
 }
 
-module.exports = { detail, list, confirm };
+module.exports = { detail, list, acknowledge };

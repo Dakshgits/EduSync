@@ -2,7 +2,7 @@ const { withTransaction } = require('../config/db');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const groupModel = require('../models/groupModel');
-const submissionModel = require('../models/submissionModel');
+const courseModel = require('../models/courseModel');
 
 async function getOwnedPending(user, id, c) {
   const inv = await groupModel.getInvitation(id, c, true);
@@ -14,14 +14,13 @@ async function getOwnedPending(user, id, c) {
 async function accept(user, id) {
   return withTransaction(async (c) => {
     const inv = await getOwnedPending(user, id, c);
-    if (await groupModel.getMembership(user.id, c)) throw ApiError.conflict('You already belong to a group. Leave it first to accept another invitation.');
     const group = await groupModel.getGroup(inv.group_id, c, true);
     if (!group) throw ApiError.notFound('That group no longer exists');
+    if (!(await courseModel.isEnrolled(group.course_id, user.id, c))) throw ApiError.forbidden('You are not enrolled in this course');
+    if (await groupModel.getMembership(user.id, group.course_id, c)) throw ApiError.conflict('You already belong to a group in this course. Leave it first to accept another invitation.');
     if ((await groupModel.countMembers(group.id, c)) >= env.groupMaxSize) throw ApiError.conflict('That group is already full');
-    await groupModel.addMember(group.id, user.id, 'MEMBER', c);
-    const updated = await groupModel.setInvitationStatus(id, 'ACCEPTED', c);
-    await submissionModel.refreshStatus({ groupId: group.id }, c); // a new member means progress is recalculated
-    return updated;
+    await groupModel.addMember(group.id, group.course_id, user.id, 'MEMBER', c);
+    return groupModel.setInvitationStatus(id, 'ACCEPTED', c);
   });
 }
 

@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { analyticsApi, invitationApi } from '../services';
 import { fmtDateTime, initials } from '../utils/format';
 
-const LABELS = { admin: 'Admin', dashboard: 'Dashboard', group: 'My group', create: 'Create', invitations: 'Invitations', assignments: 'Assignments',
+const LABELS = { admin: 'Professor', dashboard: 'Dashboard', courses: 'Courses', group: 'My group', create: 'Create', invitations: 'Invitations', assignments: 'Assignments',
   profile: 'Profile', new: 'New', edit: 'Edit', submissions: 'Submissions', groups: 'Groups', students: 'Students', analytics: 'Analytics' };
 
 function Breadcrumbs() {
@@ -47,7 +47,7 @@ function Notifications({ role, items, count, onOpen }) {
       </button>
       {open && (
         <div className="pop-in absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-pop">
-          <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{role === 'ADMIN' ? 'Recent confirmations' : 'Notifications'}</div>
+          <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{role === 'ADMIN' ? 'Recent acknowledgements' : 'Notifications'}</div>
           <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
             {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-500">You’re all caught up.</li>}
             {items.map((n) => (
@@ -124,11 +124,11 @@ export default function AppShell({ nav }) {
     try {
       if (isAdmin) {
         const d = await analyticsApi.admin();
-        setItems(d.recent_activity.map((r) => ({ key: `c${r.id}`, to: `/admin/assignments/${r.assignment_id}`, text: `${r.student_name} (${r.group_name}) confirmed “${r.assignment_title}”`, meta: fmtDateTime(r.confirmed_at) + (r.late ? ' · late' : '') })));
+        setItems(d.recent_activity.map((r) => ({ key: `c${r.id}`, to: `/admin/assignments/${r.assignment_id}`, text: r.group_name ? `${r.user_name} acknowledged “${r.assignment_title}” for ${r.group_name}` : `${r.user_name} acknowledged “${r.assignment_title}”`, meta: fmtDateTime(r.confirmed_at) + (r.late ? ' · late' : '') })));
         setCount(0);
       } else {
         const inv = (await invitationApi.list()).filter((i) => i.status === 'PENDING');
-        setItems(inv.map((i) => ({ key: `i${i.id}`, to: '/invitations', text: `${i.invited_by_name} invited you to join ${i.group_name}`, meta: fmtDateTime(i.created_at) })));
+        setItems(inv.map((i) => ({ key: `i${i.id}`, to: '/invitations', text: `${i.invited_by_name} invited you to join ${i.group_name} (${i.course_code})`, meta: fmtDateTime(i.created_at) })));
         setCount(inv.length);
       }
     } catch { /* notifications are best-effort */ }

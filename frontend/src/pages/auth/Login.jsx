@@ -1,7 +1,9 @@
+import { greetName } from '../../utils/format';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../layouts/AuthLayout';
 import Field from '../../components/common/Field';
+import PasswordInput from '../../components/forms/PasswordInput';
 import { Spinner } from '../../components/common/Feedback';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -31,7 +33,7 @@ export default function Login() {
     setBusy(true);
     try {
       const u = await login(form);
-      toast.success(`Welcome back, ${u.full_name.split(' ')[0]}`);
+      toast.success(`Welcome back, ${greetName(u.full_name)}`);
       const from = location.state?.from;
       const allowed = from && ((u.role === 'ADMIN') === from.startsWith('/admin'));
       navigate(allowed ? from : homeFor(u), { replace: true });
@@ -41,12 +43,12 @@ export default function Login() {
   };
 
   return (
-    <AuthLayout title="Sign in" subtitle="Use the email and password for your EduSync account."
+    <AuthLayout title="Sign in" subtitle="Students and professors sign in here. You will be taken to the right dashboard automatically."
       footer={<>New student? <Link className="font-medium text-primary-600 hover:text-primary-700" to="/register">Create an account</Link></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {banner && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">{banner}</div>}
         <Field label="Email" error={errors.email}>{(p) => <input {...p} type="email" autoComplete="email" className={`input ${errors.email ? 'input-error' : ''}`} value={form.email} onChange={set('email')} placeholder="you@college.edu" />}</Field>
-        <Field label="Password" error={errors.password}>{(p) => <input {...p} type="password" autoComplete="current-password" className={`input ${errors.password ? 'input-error' : ''}`} value={form.password} onChange={set('password')} />}</Field>
+        <Field label="Password" error={errors.password}>{(p) => <PasswordInput {...p} autoComplete="current-password" className={`input ${errors.password ? 'input-error' : ''}`} value={form.password} onChange={set('password')} />}</Field>
         <button className="btn btn-primary w-full" disabled={busy}>{busy && <Spinner className="!text-white" />}Sign in</button>
       </form>
     </AuthLayout>

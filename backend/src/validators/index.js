@@ -30,7 +30,22 @@ const changePassword = [
   body('confirm_password').custom((v, { req }) => v === req.body.new_password).withMessage('Passwords do not match'),
 ];
 
-const createGroup = [body('group_name').isString().trim().isLength({ min: 2, max: 80 }).withMessage('Group name must be 2–80 characters')];
+const createGroup = [
+  body('course_id').isInt({ min: 1 }).withMessage('Choose a course').toInt(),
+  body('group_name').isString().trim().isLength({ min: 2, max: 80 }).withMessage('Group name must be 2–80 characters'),
+];
+const courseQuery = [query('course_id').optional().isInt({ min: 1 }).withMessage('Invalid course id').toInt()];
+
+const course = [
+  body('code').isString().trim().matches(/^[A-Za-z0-9][A-Za-z0-9 _-]{1,19}$/).withMessage('Course code: 2–20 letters, numbers, space, - or _'),
+  body('title').isString().trim().isLength({ min: 3, max: 150 }).withMessage('Title must be 3–150 characters'),
+  body('description').optional({ nullable: true }).isString().isLength({ max: 2000 }).withMessage('Description is too long (max 2000)'),
+];
+const enroll = [
+  body('identifiers').isArray({ min: 1, max: 200 }).withMessage('Enter at least one email or student ID'),
+  body('identifiers.*').isString().trim().isLength({ min: 3, max: 255 }).withMessage('Each entry must be an email or student ID'),
+];
+const joinCourse = [body('code').isString().trim().isLength({ min: 4, max: 12 }).withMessage('Enter the course join code')];
 const invite = [id(), body('identifier').isString().trim().isLength({ min: 3, max: 255 }).withMessage('Enter a student email or student ID')];
 
 const oneDriveLink = body('onedrive_link').isString().trim()
@@ -42,19 +57,24 @@ const oneDriveLink = body('onedrive_link').isString().trim()
   });
 
 const assignment = [
+  body('course_id').isInt({ min: 1 }).withMessage('Choose a course').toInt(),
+  body('submission_type').isIn(['INDIVIDUAL', 'GROUP']).withMessage('Choose Individual or Group'),
+  body('student_ids').optional({ nullable: true }).isArray({ max: 1000 }).withMessage('student_ids must be a list'),
+  body('student_ids.*').optional().isInt({ min: 1 }).withMessage('Invalid student id').toInt(),
   body('title').isString().trim().isLength({ min: 3, max: 200 }).withMessage('Title must be 3–200 characters'),
   body('description').optional({ nullable: true }).isString().isLength({ max: 5000 }).withMessage('Description is too long (max 5000)'),
   body('due_date').isISO8601().withMessage('Enter a valid due date').toDate(),
   oneDriveLink,
-  body('target_type').isIn(['ALL', 'SELECTED_GROUPS']).withMessage('Choose who receives this assignment'),
+  body('target_type').isIn(['ALL', 'SELECTED']).withMessage('Choose who receives this assignment'),
   body('group_ids').optional({ nullable: true }).isArray({ max: 500 }).withMessage('group_ids must be a list'),
   body('group_ids.*').optional().isInt({ min: 1 }).withMessage('Invalid group id').toInt(),
 ];
 
 const submissionFilters = [
+  query('course_id').optional().isInt({ min: 1 }).toInt(),
   query('assignment_id').optional().isInt({ min: 1 }).toInt(),
   query('group_id').optional().isInt({ min: 1 }).toInt(),
-  query('status').optional().isIn(['PENDING', 'PARTIAL', 'SUBMITTED']),
+  query('status').optional().isIn(['PENDING', 'SUBMITTED', 'OVERDUE']).withMessage('status must be PENDING, SUBMITTED or OVERDUE'),
 ];
 
-module.exports = { id, register, login, profile, changePassword, createGroup, invite, assignment, submissionFilters };
+module.exports = { id, register, login, profile, changePassword, createGroup, courseQuery, course, enroll, joinCourse, invite, assignment, submissionFilters };

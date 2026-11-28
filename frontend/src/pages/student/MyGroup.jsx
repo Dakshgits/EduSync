@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { LogOut, Mail, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, LogOut, Mail, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import useAsync from '../../hooks/useAsync';
@@ -17,7 +17,8 @@ const INV_TONE = { PENDING: 'amber', ACCEPTED: 'emerald', REJECTED: 'rose' };
 export default function MyGroup() {
   const { user } = useAuth();
   const toast = useToast();
-  const state = useAsync(() => groupApi.mine(), []);
+  const { courseId } = useParams();
+  const state = useAsync(() => groupApi.mine(courseId), [courseId]);
   const [identifier, setIdentifier] = useState('');
   const [inviteError, setInviteError] = useState('');
   const [inviting, setInviting] = useState(false);
@@ -53,9 +54,10 @@ export default function MyGroup() {
         if (!g) {
           return (
             <>
+              <Link to={`/courses/${courseId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink"><ArrowLeft className="h-4 w-4" />Back to course</Link>
               <PageHeader title="My group" />
-              <EmptyState icon={Users} title="You’re not in a group yet" message="Start a group and invite classmates by email or student ID, or accept an invitation you’ve received."
-                action={<div className="flex gap-2"><Link to="/group/create" className="btn btn-primary">Create a group</Link><Link to="/invitations" className="btn btn-secondary">View invitations</Link></div>} />
+              <EmptyState icon={Users} title="You’re not in a group for this course" message="Start a group and invite classmates enrolled in this course, or accept an invitation you’ve received."
+                action={<div className="flex gap-2"><Link to={`/courses/${courseId}/group/create`} className="btn btn-primary">Create a group</Link><Link to="/invitations" className="btn btn-secondary">View invitations</Link></div>} />
             </>
           );
         }
@@ -65,7 +67,8 @@ export default function MyGroup() {
         const alone = g.members.length === 1;
         return (
           <>
-            <PageHeader title={g.group_name} subtitle={`${g.members.length} of ${g.max_size} places filled · created ${fmtDate(g.created_at)}`}
+            <Link to={`/courses/${courseId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-ink"><ArrowLeft className="h-4 w-4" />Back to {g.course_code}</Link>
+            <PageHeader title={g.group_name} subtitle={`${g.course_code} · ${g.members.length} of ${g.max_size} places filled · created ${fmtDate(g.created_at)}`}
               actions={<button className="btn btn-secondary" onClick={() => setConfirm({ kind: 'leave' })}><LogOut className="h-4 w-4" />{isLeader && alone ? 'Dissolve group' : 'Leave group'}</button>} />
             <div className="grid gap-6 lg:grid-cols-5">
               <section className="card lg:col-span-3" aria-labelledby="m-h">
@@ -92,7 +95,7 @@ export default function MyGroup() {
                 {isLeader ? (
                   <section className="card p-5" aria-labelledby="i-h">
                     <h2 id="i-h" className="text-base font-semibold">Invite a classmate</h2>
-                    <p className="mt-1 text-sm text-slate-500">Use their email or student ID. They’ll become a member after accepting.</p>
+                    <p className="mt-1 text-sm text-slate-500">Use their email or student ID. They must be enrolled in {g.course_code}, and become a member after accepting.</p>
                     <form onSubmit={(e) => invite(e, g)} className="mt-4" noValidate>
                       <label htmlFor="invitee" className="sr-only">Email or student ID</label>
                       <input id="invitee" className={`input ${inviteError ? 'input-error' : ''}`} placeholder="Email or student ID" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
@@ -101,7 +104,7 @@ export default function MyGroup() {
                     </form>
                   </section>
                 ) : (
-                  <div className="card p-5 text-sm text-slate-600">Only the group leader can invite or remove members. You can leave the group at any time.</div>
+                  <div className="card p-5 text-sm text-slate-600">Only the group leader can invite or remove members, and only the leader acknowledges group assignments. You can leave the group at any time.</div>
                 )}
 
                 {isLeader && (

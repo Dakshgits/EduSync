@@ -1,6 +1,7 @@
 /**
  * UI integration tests: the real React app rendered in jsdom, talking to a REAL running backend + PostgreSQL
  * (seeded demo data). Start the backend first:  cd backend && npm run seed && npm start
+ * These tests change data (acknowledge, enrol, create): run `npm run seed` again before re-running them.
  */
 import { describe, expect, test, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -31,6 +32,8 @@ api.defaults.adapter = async (config) => {
 const mount = (path) => render(
   <MemoryRouter initialEntries={[path]}><ToastProvider><AuthProvider><App /></AuthProvider></ToastProvider></MemoryRouter>
 );
+const PW = 'Student@12345';
+const stu = (n) => `${n}@student.edusync.demo`;
 async function signIn(email, password) {
   const user = userEvent.setup();
   mount('/login');
@@ -39,159 +42,243 @@ async function signIn(email, password) {
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   return user;
 }
+const nav = () => within(screen.getByRole('navigation', { name: 'Main' }));
+const heading = (name) => screen.findByRole('heading', { name });
 beforeEach(() => { cookie = ''; });
 
-describe('public pages', () => {
-  test('login validation and wrong password message', async () => {
+describe('authentication pages', () => {
+  test('login validation, wrong password, show/hide password', async () => {
     const user = userEvent.setup();
     mount('/login');
     await user.click(await screen.findByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Email'), 'aarav.sharma@student.edusync.demo');
+    expect(screen.getByText('Password is required')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Email'), stu('aarav.sharma'));
     await user.type(screen.getByLabelText('Password'), 'WrongPass1');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Incorrect email or password')).toBeInTheDocument();
   });
-  test('register form shows client-side validation', async () => {
+  test('registration validation and live password checklist', async () => {
     const user = userEvent.setup();
     mount('/register');
     await user.click(await screen.findByRole('button', { name: 'Create account' }));
     expect(await screen.findByText('Enter your full name')).toBeInTheDocument();
     expect(screen.getByText('Use 3–30 letters, numbers, - or _')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Password'), 'abc12345');
+    await user.type(screen.getByLabelText('Confirm password'), 'abc12346');
+    const list = screen.getByRole('list', { name: 'Password requirements' });
+    expect(within(list).getByText(/8 or more characters/).textContent).toContain('(met)');
+    expect(within(list).getByText(/Both passwords match/).textContent).toContain('(not met)');
+    expect(screen.queryByLabelText(/role/i)).not.toBeInTheDocument(); // nothing lets a student choose to be a professor
   });
-  test('protected route redirects to login; unknown route shows 404', async () => {
+  test('protected routes redirect to login; unknown routes show 404', async () => {
     mount('/assignments');
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await heading('Sign in')).toBeInTheDocument();
   });
-  test('404 page', async () => {
-    mount('/nope');
-    expect(await screen.findByText('Page not found')).toBeInTheDocument();
+  test('404 page', async () => { mount('/nope'); expect(await screen.findByText('Page not found')).toBeInTheDocument(); });
+  test('role-based redirection: professor lands on the professor dashboard, student on the student dashboard', async () => {
+    await signIn('admin@edusync.demo', 'Admin@12345');
+    expect(await screen.findByText('Courses taught')).toBeInTheDocument();
   });
 });
 
-describe('student journey', () => {
-  test('dashboard, group, assignments, two-step confirmation', async () => {
-    // Ananya Iyer: member of Alpha Squad; has NOT yet confirmed "REST API Mini Project" (3 of 4 have)
-    const user = await signIn('ananya.iyer@student.edusync.demo', 'Student@12345');
-    expect(await screen.findByRole('heading', { name: 'Welcome back, Ananya' })).toBeInTheDocument();
-    expect((await screen.findAllByText('Alpha Squad')).length).toBeGreaterThan(0);
+describe('student: courses, assignments and acknowledgement', () => {
+  test('dashboard shows backend data; a course card opens its assignment page', async () => {
+    const user = await signIn(stu('aarav.sharma'), PW);
+    expect(await heading('Welcome back, Aarav')).toBeInTheDocument();
+    expect(screen.getByText('Courses')).toBeInTheDocument();
+    const card = await screen.findByRole('link', { name: /Open CS301/ });
+    expect(within(card).getByText('Prof. Admin')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open CS410/ })).not.toBeInTheDocument(); // not enrolled
+    await user.click(card);
+    expect(await heading('Database Systems')).toBeInTheDocument();
+    expect(await screen.findByText('SQL Query Practice')).toBeInTheDocument();
+    expect(screen.getByText('Database Design Case Study')).toBeInTheDocument();
+    expect(screen.queryByText('Algorithms Problem Set')).not.toBeInTheDocument(); // other course
+    expect(screen.getByText(/Your group in CS301/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submitted' })); // status filter: Aarav has acknowledged all three
+    expect(screen.getByText('Normalization Worksheet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Pending' }));
+    expect(await screen.findByText('No assignments match')).toBeInTheDocument();
+  });
 
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByText('My group'));
-    expect(await screen.findByRole('heading', { name: 'Alpha Squad' })).toBeInTheDocument();
-    expect(screen.getByText('Rohan Mehta')).toBeInTheDocument();
-    expect(screen.getByText(/Only the group leader can invite/)).toBeInTheDocument();
-
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByText('Assignments'));
-    expect(await screen.findByText('REST API Mini Project')).toBeInTheDocument();
-    expect(screen.queryByText('UI/UX Wireframe Review')).not.toBeInTheDocument(); // targeted at other groups
-    await user.type(screen.getByLabelText('Search assignments'), 'rest api');
-    expect(screen.queryByText('Database Design Case Study')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('link', { name: 'REST API Mini Project' }));
-    expect(await screen.findByText('3/4')).toBeInTheDocument();
+  test('individual assignment: cancel, then two-step confirmation; only my own status changes', async () => {
+    // Ananya has not acknowledged "SQL Query Practice" (7 of 10 have)
+    const user = await signIn(stu('ananya.iyer'), PW);
+    await heading('Welcome back, Ananya');
+    await user.click(await screen.findByRole('link', { name: /Open CS301/ }));
+    await user.click(await screen.findByRole('link', { name: 'SQL Query Practice' }));
+    expect(await screen.findByText('Individual', { selector: 'span' })).toBeInTheDocument();
+    expect(await screen.findByText(/7 of 10 students/)).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /Open OneDrive link/ });
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link.getAttribute('rel')).toContain('noopener');
-
+    expect(link).toHaveAttribute('target', '_blank'); expect(link.getAttribute('rel')).toContain('noopener');
     await user.click(screen.getByRole('button', { name: 'Yes, I have submitted' }));
     expect(await screen.findByText('Have you successfully uploaded your assignment to the provided OneDrive link?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText(/Have you successfully uploaded/)).not.toBeInTheDocument();
-
     await user.click(screen.getByRole('button', { name: 'Yes, I have submitted' }));
     await user.click(await screen.findByRole('button', { name: 'Confirm Submission' }));
-    expect(await screen.findByText('You confirmed your submission.')).toBeInTheDocument();
-    expect(await screen.findByText('4/4')).toBeInTheDocument();
-    expect(screen.getAllByText('Fully confirmed').length).toBeGreaterThan(0);
+    expect(await screen.findByText('You have acknowledged this submission')).toBeInTheDocument();
+    expect(await screen.findByText(/8 of 10 students/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Yes, I have submitted' })).not.toBeInTheDocument();
   });
 
-  test('student with no group sees an empty state and can open invitations', async () => {
-    const user = await signIn('neha.joshi@student.edusync.demo', 'Student@12345');
-    expect(await screen.findByRole('heading', { name: 'Welcome back, Neha' })).toBeInTheDocument();
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByText('Invitations'));
-    expect(await screen.findByText(/Delta Team/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Accept/ })).toBeInTheDocument();
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByText('Assignments'));
-    expect((await screen.findAllByText('Join a group to submit')).length).toBeGreaterThan(0); // no group => cannot confirm
+  test('group assignment: a regular member cannot acknowledge (button disabled, leader named)', async () => {
+    const user = await signIn(stu('ishita.rao'), PW); // member of Beta Builders; leader is Vihaan Gupta
+    await heading('Welcome back, Ishita');
+    await user.click(await screen.findByRole('link', { name: /Open CS301/ }));
+    await user.click(await screen.findByRole('link', { name: 'Database Design Case Study' }));
+    expect(await screen.findByText(/Waiting for your group leader/)).toBeInTheDocument();
+    const btn = screen.getByRole('button', { name: 'Yes, I have submitted' });
+    expect(btn).toBeDisabled();
+    expect(screen.getByText(/Only your group leader \(Vihaan Gupta\) can acknowledge/)).toBeInTheDocument();
   });
 
-  test('students cannot open admin pages', async () => {
-    await signIn('aarav.sharma@student.edusync.demo', 'Student@12345');
-    await screen.findByRole('heading', { name: 'Welcome back, Aarav' });
+  test('group assignment: the leader acknowledges once for every member', async () => {
+    const user = await signIn(stu('vihaan.gupta'), PW); // leader of Beta Builders (3 members)
+    await heading('Welcome back, Vihaan');
+    await user.click(await screen.findByRole('link', { name: /Open CS301/ }));
+    await user.click(await screen.findByRole('link', { name: 'Database Design Case Study' }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, I have submitted' }));
+    expect(await screen.findByText(/acknowledging for all 3 members of Beta Builders/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm Submission' }));
+    expect(await screen.findByText('Acknowledged for all 3 members')).toBeInTheDocument();
+    expect(screen.getAllByText('Counted')).toHaveLength(3);
+    // ...and a member now sees it as done
+    cookie = '';
+    document.body.innerHTML = '';
+    const u2 = await signIn(stu('ishita.rao'), PW);
+    await heading('Welcome back, Ishita');
+    await u2.click(await screen.findByRole('link', { name: /Open CS301/ }));
+    await u2.click(await screen.findByRole('link', { name: 'Database Design Case Study' }));
+    expect(await screen.findByText('Acknowledged for all 3 members')).toBeInTheDocument();
+  });
+
+  test('student with no course group sees the prompt; can join a course with a code', async () => {
+    const user = await signIn(stu('neha.joshi'), PW); // enrolled only in CS410, no group
+    await heading('Welcome back, Neha');
+    await user.click(nav().getByText('Invitations'));
+    expect(await screen.findByText(/Delta Team/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Accept/ })).toBeInTheDocument();
+    await user.click(nav().getByText('Courses'));
+    await user.click(await screen.findByRole('button', { name: /Join a course/ }));
+    await user.type(await screen.findByLabelText('Join code'), 'WRONGCODE');
+    await user.click(screen.getByRole('button', { name: 'Join course' }));
+    expect(await screen.findByText('No course matches that join code')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Join code'));
+    await user.type(screen.getByLabelText('Join code'), 'DEMO3010');
+    await user.click(screen.getByRole('button', { name: 'Join course' }));
+    expect(await screen.findByRole('link', { name: /Open CS301/ })).toBeInTheDocument();
+  });
+
+  test('students cannot open professor pages', async () => {
+    await signIn(stu('aarav.sharma'), PW);
+    await heading('Welcome back, Aarav');
     document.body.innerHTML = '';
     mount('/admin/analytics');
     expect(await screen.findByText('You don’t have access to this page')).toBeInTheDocument();
   });
 });
 
-describe('professor journey', () => {
-  test('dashboard shows database-driven totals', async () => {
-    await signIn('admin@edusync.demo', 'Admin@12345');
-    expect(await screen.findByText('Total students')).toBeInTheDocument();
-    expect(await screen.findByText('Submission completion')).toBeInTheDocument();
-    expect(screen.getByText('Group performance')).toBeInTheDocument();
-    expect(screen.getByText('Recent activity')).toBeInTheDocument();
-    expect(screen.getByText('Upcoming deadlines')).toBeInTheDocument();
+describe('professor: courses, monitoring and ownership', () => {
+  test('dashboard shows only own courses and totals; course card opens the course page with students, assignments, groups', async () => {
+    const user = await signIn('admin@edusync.demo', 'Admin@12345');
+    expect(await screen.findByText('Courses taught')).toBeInTheDocument();
+    expect(await screen.findByText('Enrolled students')).toBeInTheDocument();
+    expect(screen.getByText('Course-wise analytics')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open CS410/ })).not.toBeInTheDocument(); // belongs to Dr. Menon
+    await user.click(await screen.findByRole('link', { name: /Open CS301/ }));
+    expect(await heading('Database Systems')).toBeInTheDocument();
+    expect(screen.getByText('Student join code')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Students/ }));
+    expect(await screen.findByText('Ananya Iyer')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Assignments/ }));
+    expect(await screen.findByText('Normalization Worksheet')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Groups/ }));
+    expect(await screen.findByText('Alpha Squad')).toBeInTheDocument();
   });
 
-  test('every admin page renders real data', async () => {
+  test('assignment monitoring: totals, individual rows and status filters agree with each other', async () => {
     const user = await signIn('admin@edusync.demo', 'Admin@12345');
-    await screen.findByText('Total students');
-    const nav = () => within(screen.getByRole('navigation', { name: 'Main' }));
-
+    await screen.findByText('Courses taught');
     await user.click(nav().getByText('Assignments'));
-    expect(await screen.findByText('Database Design Case Study')).toBeInTheDocument();
-    expect(screen.getByText('Algorithms Problem Set')).toBeInTheDocument();
-
-    await user.click(nav().getByText('Submissions'));
-    expect(await screen.findAllByRole('button', { name: /Inspect/ })).not.toHaveLength(0);
-    await user.click((await screen.findAllByRole('button', { name: /Inspect/ }))[0]);
-    expect(await screen.findByText('Confirmation records')).toBeInTheDocument();
-    expect(await screen.findByLabelText('Member confirmations')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-
-    await user.click(nav().getByText('Groups'));
-    expect(await screen.findByText('Beta Builders')).toBeInTheDocument();
-    await user.click(screen.getByText('Beta Builders'));
-    expect(await screen.findByText('Kabir Singh')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-
-    await user.click(nav().getByText('Students'));
-    expect(await screen.findByText('Neha Joshi')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Search students'), 'priya');
-    expect(screen.queryByText('Neha Joshi')).not.toBeInTheDocument();
-
-    await user.click(nav().getByText('Analytics'));
-    expect(await screen.findByText('Assignment-wise submissions')).toBeInTheDocument();
-    expect(screen.getByText('Assignment breakdown')).toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: 'Monitor Normalization Worksheet' }));
+    // seeded: 8 of 10 students (10 -> 11 when an earlier test enrols one more student, so read the numbers from the page)
+    await waitFor(() => expect(document.body.textContent).toMatch(/\d+\/\d+ students acknowledged/));
+    const [, done, total] = document.body.textContent.match(/(\d+)\/(\d+) students acknowledged/).map(Number);
+    expect(done).toBe(8); expect(total).toBeGreaterThanOrEqual(10);
+    const rows = () => screen.queryAllByRole('button', { name: /Inspect/ }).length;
+    await waitFor(() => expect(rows()).toBe(total));
+    await user.click(screen.getByRole('button', { name: 'Pending' }));
+    await waitFor(() => expect(rows()).toBe(total - done));
+    await user.click(screen.getByRole('button', { name: 'Submitted' }));
+    await waitFor(() => expect(rows()).toBe(done));
+    await user.click(screen.getByRole('button', { name: 'Overdue' }));   // deadline passed, so every pending record is overdue
+    await waitFor(() => expect(rows()).toBe(total - done));
   });
 
-  test('create an assignment for selected groups, then see it in the list', async () => {
+  test('group assignment monitoring shows groups and the leader who acknowledged', async () => {
     const user = await signIn('admin@edusync.demo', 'Admin@12345');
-    await screen.findByText('Total students');
+    await screen.findByText('Courses taught');
+    await user.click(nav().getByText('Submissions'));
+    await user.selectOptions(await screen.findByLabelText('Filter by assignment'), (await screen.findByRole('option', { name: 'Database Design Case Study' })));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Inspect/ })).toHaveLength(3));
+    await user.click(screen.getByRole('button', { name: /Inspect Alpha Squad/ }));
+    expect(await screen.findByText('Submission record')).toBeInTheDocument();
+    expect(await screen.findByText(/Acknowledged by Aarav Sharma/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Group members')).toBeInTheDocument();
+  });
+
+  test('another professor cannot open this course (server-side 403 shown to the user)', async () => {
+    await signIn('prof.menon@edusync.demo', 'Admin@12345');
+    expect(await screen.findByText('Courses taught')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Open CS410/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open CS301/ })).not.toBeInTheDocument();
     document.body.innerHTML = '';
-    mount('/admin/assignments/new');
+    mount('/admin/courses/1');
+    expect(await screen.findByText('You can only view your own courses')).toBeInTheDocument();
+  });
+
+  test('create a course, enrol a student, and create a group assignment for selected groups', async () => {
+    const user = await signIn('admin@edusync.demo', 'Admin@12345');
+    await screen.findByText('Courses taught');
+    await user.click(nav().getByText('Courses'));
+    await user.click(await screen.findByRole('button', { name: /New course/ }));
+    await user.click(await screen.findByRole('button', { name: 'Create course' }));
+    expect(await screen.findByText('Use 2–20 letters, numbers, space, - or _')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Code'), 'UI100');
+    await user.type(screen.getByLabelText('Title'), 'UI Test Course');
+    await user.click(screen.getByRole('button', { name: 'Create course' }));
+    await user.click(await screen.findByRole('link', { name: /Open UI100/ }));
+    await user.click(await screen.findByRole('tab', { name: /Students/ }));
+    await user.type(await screen.findByLabelText('Enrol students'), 'S2024013, nobody@nowhere.dev');
+    await user.click(screen.getByRole('button', { name: 'Enrol' }));
+    expect(await screen.findByText('Neha Joshi')).toBeInTheDocument();
+    expect(await screen.findByText(/No student found for: nobody@nowhere.dev/)).toBeInTheDocument();
+
+    document.body.innerHTML = '';
+    mount('/admin/assignments/new?course=2'); // CS305 has groups Web Wizards and Pixel Pioneers
     await user.click(await screen.findByRole('button', { name: 'Create assignment' }));
     expect(await screen.findByText('Title must be at least 3 characters')).toBeInTheDocument();
-    expect(screen.getByText('Enter a full https:// OneDrive link')).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText('Title'), 'UI Test Assignment');
-    await user.type(screen.getByLabelText('Due date and time'), '2031-01-15T10:00');
+    await user.type(screen.getByLabelText('Title'), 'UI Group Task');
+    await user.type(screen.getByLabelText('Deadline'), '2031-01-15T10:00');
     await user.type(screen.getByLabelText('OneDrive submission link'), 'https://onedrive.live.com/?id=UITEST');
+    await user.click(screen.getByLabelText(/^Group/));
     await user.click(screen.getByLabelText(/Selected groups/));
     await user.click(await screen.findByRole('button', { name: 'Create assignment' }));
     expect(await screen.findByText('Select at least one group')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('Gamma Coders', { exact: false }));
+    await user.click(await screen.findByLabelText('Pixel Pioneers', { exact: false }));
     await user.click(screen.getByRole('button', { name: 'Create assignment' }));
-    expect(await screen.findByRole('heading', { name: 'UI Test Assignment' })).toBeInTheDocument();
-    expect(await screen.findByText('Gamma Coders')).toBeInTheDocument();
-    expect(screen.getByText('1 selected group')).toBeInTheDocument();
+    expect(await heading('UI Group Task')).toBeInTheDocument();
+    expect(await screen.findByText('0/1')).toBeInTheDocument(); // one group targeted, none acknowledged
   });
 });
 
-describe('registration and group leadership (UI)', () => {
-  test('new student registers, creates a group, invites a classmate, then leaves', async () => {
+describe('registration and group creation (UI)', () => {
+  test('a new student registers, joins a course, creates a group, invites a classmate, then dissolves it', async () => {
     const user = userEvent.setup();
     const n = Date.now();
     mount('/register');
@@ -201,25 +288,31 @@ describe('registration and group leadership (UI)', () => {
     await user.type(screen.getByLabelText('Password'), 'Passw0rdX');
     await user.type(screen.getByLabelText('Confirm password'), 'Passw0rdX');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByRole('heading', { name: 'Welcome back, UI' })).toBeInTheDocument();
+    expect(await heading('Welcome back, UI')).toBeInTheDocument();
+    expect(await screen.findByText('You’re not enrolled in any course yet')).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByText('My group'));
+    await user.click(screen.getAllByRole('button', { name: /Join a course/ })[0]);
+    await user.type(await screen.findByLabelText('Join code'), 'DEMO4102'); // CS410
+    await user.click(screen.getByRole('button', { name: 'Join course' }));
+    await user.click(await screen.findByRole('link', { name: /Open CS410/ }));
     await user.click(await screen.findByRole('link', { name: 'Create a group' }));
     await user.type(await screen.findByLabelText('Group name'), `UI Group ${n}`);
     await user.click(screen.getByRole('button', { name: 'Create group' }));
-    expect(await screen.findByRole('heading', { name: `UI Group ${n}` })).toBeInTheDocument();
+    expect(await heading(`UI Group ${n}`)).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Email or student ID'), 'nobody@nowhere.dev');
+    await user.type(screen.getByLabelText('Email or student ID'), 'aarav.sharma@student.edusync.demo'); // not enrolled in CS410
     await user.click(screen.getByRole('button', { name: 'Send invitation' }));
-    expect(await screen.findByText('No student found with that email or student ID')).toBeInTheDocument();
+    expect(await screen.findByText(/is not enrolled in CS410/)).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Email or student ID'));
-    await user.type(screen.getByLabelText('Email or student ID'), 'S2024013');
+    await user.type(screen.getByLabelText('Email or student ID'), 'S2024012'); // Priya, enrolled in CS410, already in a group
     await user.click(screen.getByRole('button', { name: 'Send invitation' }));
-    expect(await screen.findByText('Neha Joshi')).toBeInTheDocument();
-    expect(screen.getByText('Pending')).toBeInTheDocument();
-
+    expect(await screen.findByText(/already belongs to a group/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Email or student ID'));
+    await user.type(screen.getByLabelText('Email or student ID'), 'S2024008'); // Meera: enrolled in CS410, no group
+    await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+    expect(await screen.findByText('Meera Nair')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Dissolve group|Leave group/ }));
     await user.click(await screen.findByRole('button', { name: 'Dissolve' }));
-    expect(await screen.findByText('You’re not in a group yet')).toBeInTheDocument();
+    expect(await screen.findByText('You’re not in a group for this course')).toBeInTheDocument();
   });
 });

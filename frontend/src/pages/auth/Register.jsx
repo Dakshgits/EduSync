@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import AuthLayout from '../../layouts/AuthLayout';
 import Field from '../../components/common/Field';
+import PasswordInput, { PasswordChecklist } from '../../components/forms/PasswordInput';
 import { Spinner } from '../../components/common/Feedback';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -46,6 +47,7 @@ export default function Register() {
   };
 
   const inp = (k, extra = {}) => (p) => <input {...p} {...extra} className={`input ${errors[k] ? 'input-error' : ''}`} value={form[k]} onChange={set(k)} />;
+  const pw = (k, ac) => (p) => <PasswordInput {...p} autoComplete={ac} className={`input ${errors[k] ? 'input-error' : ''}`} value={form[k]} onChange={set(k)} />;
   return (
     <AuthLayout title="Create your account" subtitle="Student accounts only. Professor accounts are created by your institution."
       footer={<>Already registered? <Link className="font-medium text-primary-600 hover:text-primary-700" to="/login">Sign in</Link></>}>
@@ -55,9 +57,10 @@ export default function Register() {
         <Field label="Email" error={errors.email}>{inp('email', { type: 'email', autoComplete: 'email' })}</Field>
         <Field label="Student ID" error={errors.student_id} hint="Your college roll or enrolment number.">{inp('student_id')}</Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Password" error={errors.password}>{inp('password', { type: 'password', autoComplete: 'new-password' })}</Field>
-          <Field label="Confirm password" error={errors.confirm_password}>{inp('confirm_password', { type: 'password', autoComplete: 'new-password' })}</Field>
+          <Field label="Password" error={errors.password}>{pw('password', 'new-password')}</Field>
+          <Field label="Confirm password" error={errors.confirm_password}>{pw('confirm_password', 'new-password')}</Field>
         </div>
+        <PasswordChecklist password={form.password} confirm={form.confirm_password} />
         <button className="btn btn-primary w-full" disabled={busy}>{busy && <Spinner className="!text-white" />}Create account</button>
       </form>
     </AuthLayout>

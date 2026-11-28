@@ -5,6 +5,7 @@ import { authApi } from '../../services';
 import { errorMessage, fieldErrors } from '../../services/api';
 import PageHeader from '../../components/common/PageHeader';
 import Field from '../../components/common/Field';
+import PasswordInput from '../../components/forms/PasswordInput';
 import { Spinner } from '../../components/common/Feedback';
 import { Badge } from '../../components/common/Badges';
 import { initials } from '../../utils/format';
@@ -38,7 +39,7 @@ export default function Profile() {
     try { await authApi.changePassword(pw); toast.success('Password changed'); setPw({ current_password: '', new_password: '', confirm_password: '' }); }
     catch (err) { const f = fieldErrors(err); setPwErr(Object.keys(f).length ? f : { current_password: errorMessage(err) }); } finally { setSavingPw(false); }
   };
-  const pwInput = (k, ac) => (p) => <input {...p} type="password" autoComplete={ac} className={`input ${pwErr[k] ? 'input-error' : ''}`} value={pw[k]} onChange={(e) => setPw((s) => ({ ...s, [k]: e.target.value }))} />;
+  const pwInput = (k, ac) => (p) => <PasswordInput {...p} autoComplete={ac} className={`input ${pwErr[k] ? 'input-error' : ''}`} value={pw[k]} onChange={(e) => setPw((s) => ({ ...s, [k]: e.target.value }))} />;
 
   return (
     <>

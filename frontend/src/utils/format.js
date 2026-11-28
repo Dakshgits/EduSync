@@ -19,12 +19,16 @@ export const toLocalInput = (iso) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-/** What a student sees on an assignment card (the spec's four badges). */
+/** Badge state for a student's assignment: pending | overdue | submitted | late. */
 export function studentState(a) {
-  if (a.is_overdue) return 'overdue';
-  if (a.status === 'SUBMITTED') return 'completed';
-  if (a.my_confirmed) return 'submitted';
-  return 'pending';
+  if (a.acknowledged) return a.late ? 'late' : 'submitted';
+  return a.is_overdue ? 'overdue' : 'pending';
 }
 
+/** Badge state for a professor's submission record. */
+export const recordState = (r) => (r.acknowledged_at ? (r.late ? 'late' : 'submitted') : r.is_overdue ? 'overdue' : 'pending');
+
 export const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join('');
+
+/** "Aarav Sharma" -> "Aarav"; titles are kept ("Prof. Admin" stays whole). */
+export const greetName = (full = '') => { const [first, ...rest] = full.trim().split(/\s+/); return /\.$/.test(first) && rest.length ? `${first} ${rest[0]}` : first; };

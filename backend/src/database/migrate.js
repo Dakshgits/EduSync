@@ -3,8 +3,7 @@ const path = require('path');
 const env = require('../config/env');
 const { pool } = require('../config/db');
 
-async function migrate({ log = console.log } = {}) {
-  const dir = env.migrationsDir;
+async function migrate({ log = console.log, dir = env.migrationsDir } = {}) {
   if (!fs.existsSync(dir)) throw new Error(`Migrations folder not found: ${dir}`);
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   const client = await pool.connect();
