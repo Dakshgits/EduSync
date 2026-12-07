@@ -37,7 +37,7 @@ const env = {
   admin: {
     name: process.env.ADMIN_NAME || 'Prof. Admin',
     email: process.env.ADMIN_EMAIL || 'admin@edusync.demo',
-    password: process.env.ADMIN_PASSWORD || '',
+    password: process.env.ADMIN_PASSWORD || '12345678',
   },
   demoPassword: process.env.DEMO_STUDENT_PASSWORD || '',
 };
